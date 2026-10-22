@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Re-vendored all libraries from upstream master: the curl clients now sit on the abstract `EnchiladaCurl` base (`EnchiladaCurl`/`EnchiladaMultiHTTP`/`EnchiladaWorkerHTTP`), with Tortilla's `HttpClient` using a per-loop worker client in reactor mode and in-place `perform()` in blocking mode. `McpTool::$renamedFrom` accepts former-name => hint maps again (upstream Extras#62).
+
+### Added
+- `tests/enchilada-curl/`: curl behaviour suite + one-door-to-curl lint (vendored from engineering-docs), run in CI against `libraries/` on FreeBSD and Windows.
+
 ## [2.0.0] - 2026-10-05
 
 ### Upgrade Notes

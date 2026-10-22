@@ -13,8 +13,9 @@ consumer's tree):
 |---|---|---|
 | `libraries/EnchiladaMCP/` | `Enchilada/Extras` MCP/ | Protocol core. No I/O, no loop, no framework deps. |
 | `libraries/Enchilada/Tortilla/` | `Enchilada/Tortilla` src/ | Wire transports, `EventLoop` port, `ComalEventLoop`, `HttpClient`, `RequestEra`. |
-| `libraries/EnchiladaHTTP/` | Extras HTTP/ | Blocking engine (legacy global class). **Frozen.** |
-| `libraries/EnchiladaMultiHTTP/` | Extras HTTP/ | curl_multi engine (legacy global class). **Frozen.** |
+| `libraries/EnchiladaCurl/` + `EnchiladaMultiHTTP/` + `EnchiladaWorkerHTTP/` | Extras HTTP/ | curl clients on the abstract `EnchiladaCurl` base (legacy globals, eponymous dirs). Vendor all three together with Tortilla. |
+| `libraries/EnchiladaHTTP/` | Extras HTTP/ | Standalone blocking client. |
+| `tests/enchilada-curl/` | `daniel/engineering-docs` enchilada-extras/curl-behaviour-suite/ | curl behaviour suite + one-door-to-curl lint, run in CI against `libraries/`. Re-vendor with HTTP/. |
 | `libraries/Enchilada/Comal/` | `Enchilada/Comal` | Reactor (kqueue/ev). Presence opts stdio into reactor mode. |
 
 ## 2. Non-negotiables
@@ -39,8 +40,9 @@ consumer's tree):
      must probe writability between parked slices (see
      `SocketImapClient` in mail-mcp for the pattern; mail-mcp#27
      review).
-   - `EnchiladaHTTP`/`EnchiladaMultiHTTP` are frozen: no MCP hooks, no
-     behavior changes.
+   - The curl clients are never patched in this repo: changes go
+     upstream to Extras and are re-vendored. EnchiladaHTTP keeps its
+     standalone API.
 
 ## 3. This server's wiring
 

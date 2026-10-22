@@ -32,9 +32,8 @@ class McpTool
 	 *                                     earlier tools. Not callable — metadata only; used to
 	 *                                     improve unknown-tool suggestions. A plain string is one
 	 *                                     former name. An array maps each former name to a hint
-	 *                                     string shown in the suggestion (e.g. 'old_tool' =>
-	 *                                     'new_tool action=merge'): needed when many old tools
-	 *                                     consolidate into one action-dispatched tool.
+	 *                                     needed when many old tools consolidate into one
+	 *                                     action-dispatched tool.
 	 * @param array|null  $outputSchema    JSON Schema for `structuredContent` (MCP 2025-06-18). When
 	 *                                     set, the tool advertises that it returns structured output
 	 *                                     and clients may validate against it. Declared last so that

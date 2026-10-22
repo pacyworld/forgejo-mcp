@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-10-22
+
 ### Changed
 - Re-vendored all libraries from upstream master: the curl clients now sit on the abstract `EnchiladaCurl` base (`EnchiladaCurl`/`EnchiladaMultiHTTP`/`EnchiladaWorkerHTTP`), with Tortilla's `HttpClient` using a per-loop worker client in reactor mode and in-place `perform()` in blocking mode. `McpTool::$renamedFrom` accepts former-name => hint maps again (upstream Extras#62).
 

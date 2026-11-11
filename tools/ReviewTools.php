@@ -110,12 +110,18 @@ class ReviewTools extends ConsolidatedToolBase
 	public function create_review_comments(string $owner, string $repo, int $index, int $review_id, array $comments, string $instance = '', string $user = ''): array
 	{
 		$client = $this->manager->getClient($instance, $user);
-		$created = [];
+
+		// Resolve and validate every entry before the first POST so a bad
+		// entry cannot leave a partial batch on the review.
+		$resolved = [];
 		foreach ($comments as $i => $comment) {
 			if (!is_array($comment)) {
 				throw new \InvalidArgumentException("pull_review action 'comment': comments[{$i}] must be an object");
 			}
 			if (!empty($comment['reply_to'])) {
+				if (empty($comment['body'])) {
+					throw new \InvalidArgumentException("pull_review action 'comment': comments[{$i}] missing 'body'");
+				}
 				$comment = $this->resolveReplyTo($client, $owner, $repo, $index, $review_id, $comment);
 			}
 			foreach (['path', 'body'] as $field) {
@@ -126,7 +132,28 @@ class ReviewTools extends ConsolidatedToolBase
 			if (empty($comment['new_position']) && empty($comment['old_position'])) {
 				throw new \InvalidArgumentException("pull_review action 'comment': comments[{$i}] needs new_position or old_position");
 			}
-			$created[] = $client->post("repos/{$owner}/{$repo}/pulls/{$index}/reviews/{$review_id}/comments", $comment);
+			$resolved[] = $comment;
+		}
+
+		// One POST per entry cannot be atomic; on failure, name what already
+		// landed so a retry resumes instead of duplicating.
+		$created = [];
+		foreach ($resolved as $i => $comment) {
+			try {
+				$created[] = $client->post("repos/{$owner}/{$repo}/pulls/{$index}/reviews/{$review_id}/comments", $comment);
+			} catch (\Throwable $e) {
+				$ids = array_values(array_filter(array_map(fn($c) => $c['id'] ?? null, $created)));
+				$progress = count($created) . '/' . count($resolved) . ' comments already created'
+					. ($ids !== [] ? ' (ids: ' . implode(',', $ids) . ')' : '');
+				$timeoutNote = $e instanceof \Forgejo\TimeoutException
+					? ' The timed-out request may still have completed server-side.'
+					: '';
+				throw new \RuntimeException(
+					"pull_review action 'comment': comments[{$i}] POST failed: {$e->getMessage()}."
+					. "{$timeoutNote} {$progress}. Do not retry the whole batch; verify, then resume from comments[{$i}].",
+					0, $e
+				);
+			}
 		}
 		return ['created' => $created, 'count' => count($created)];
 	}
@@ -193,12 +220,20 @@ class ReviewTools extends ConsolidatedToolBase
 			return $hit;
 		}
 
-		$page = 1;
+		// Scan until an empty page: a server-side response cap below the
+		// requested limit must not truncate the traversal.
+		$page = 0;
+		$scanned = 0;
 		do {
+			$page++;
+			if ($page > 20) {
+				throw new \InvalidArgumentException("pull_review action 'comment': reply_to comment {$comment_id} not found after scanning {$scanned} reviews (20-page cap)");
+			}
 			$reviews = $client->get("repos/{$owner}/{$repo}/pulls/{$index}/reviews", ['page' => $page, 'limit' => 50]);
 			if (!array_is_list($reviews)) {
-				break;
+				throw new \InvalidArgumentException("pull_review action 'comment': could not list reviews for pull {$index} (does the PR exist?)");
 			}
+			$scanned += count($reviews);
 			foreach ($reviews as $review) {
 				$rid = is_array($review) ? (int)($review['id'] ?? 0) : 0;
 				if ($rid === 0 || $rid === $review_id) {
@@ -208,8 +243,7 @@ class ReviewTools extends ConsolidatedToolBase
 					return $hit;
 				}
 			}
-			$page++;
-		} while (count($reviews) === 50);
+		} while ($reviews !== []);
 
 		throw new \InvalidArgumentException("pull_review action 'comment': reply_to comment {$comment_id} not found on any review of pull {$index}");
 	}

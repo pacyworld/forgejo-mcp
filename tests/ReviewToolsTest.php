@@ -73,7 +73,10 @@ class ReviewToolsTest extends TestCase
 	{
 		$tools = $this->makeTools($requests);
 		try {
+			// [valid, invalid]: validation must run before the first POST,
+			// so nothing reaches the wire.
 			$tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
+				['path' => 'a.php', 'body' => 'ok', 'new_position' => 3],
 				['path' => 'a.php', 'body' => 'no anchor'],
 			], null, null, null, null, null, 'test', 'me');
 			$this->fail('expected InvalidArgumentException');
@@ -81,6 +84,26 @@ class ReviewToolsTest extends TestCase
 			$this->assertStringContainsString('new_position or old_position', $e->getMessage());
 		}
 		$this->assertCount(0, $requests);
+	}
+
+	public function testCommentMidBatchPostFailureNamesCreatedIds(): void
+	{
+		$tools = $this->makeTools($requests, [
+			['code' => 200, 'body' => '{"id":100}'],
+			['code' => 500, 'body' => '{"message":"boom"}'],
+		]);
+		try {
+			$tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
+				['path' => 'a.php', 'body' => 'first', 'new_position' => 1],
+				['path' => 'b.php', 'body' => 'second', 'new_position' => 2],
+			], null, null, null, null, null, 'test', 'me');
+			$this->fail('expected RuntimeException');
+		} catch (\RuntimeException $e) {
+			$this->assertStringContainsString('1/2 comments already created', $e->getMessage());
+			$this->assertStringContainsString('ids: 100', $e->getMessage());
+			$this->assertStringContainsString('resume from comments[1]', $e->getMessage());
+		}
+		$this->assertCount(2, $requests);
 	}
 
 	public function testReplyToReusesPathAndPositionAndPrefixesBody(): void
@@ -145,6 +168,7 @@ class ReviewToolsTest extends TestCase
 		$tools = $this->makeTools($requests, [
 			['code' => 404, 'body' => '{}'],
 			['code' => 200, 'body' => '[{"id":11}]'],
+			// page 2 of the review scan falls through to the default []
 		]);
 		try {
 			$tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
@@ -153,6 +177,59 @@ class ReviewToolsTest extends TestCase
 			$this->fail('expected InvalidArgumentException');
 		} catch (\InvalidArgumentException $e) {
 			$this->assertStringContainsString('not found', $e->getMessage());
+		}
+		$this->assertSame('GET', $requests[count($requests) - 1]['method']);
+	}
+
+	public function testReplyToEmptyBodyIsRejectedBeforeResolution(): void
+	{
+		$tools = $this->makeTools($requests);
+		try {
+			$tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
+				['reply_to' => 42, 'body' => ''],
+			], null, null, null, null, null, 'test', 'me');
+			$this->fail('expected InvalidArgumentException');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertStringContainsString("missing 'body'", $e->getMessage());
+		}
+		$this->assertCount(0, $requests);
+	}
+
+	public function testReplyToErrorDocumentCountsAsNotFound(): void
+	{
+		// Real transport decodes a 404 JSON body into the error document
+		// instead of throwing; the shape check must treat it as not found.
+		$tools = $this->makeTools($requests, [
+			['code' => 200, 'body' => '{"message":"Not Found"}'],   // comment GET: error doc, not a comment
+			['code' => 200, 'body' => '[{"id":11}]'],              // review scan, page 1
+			// page 2 falls through to the default []
+		]);
+		try {
+			$tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
+				['reply_to' => 42, 'body' => 'ack'],
+			], null, null, null, null, null, 'test', 'me');
+			$this->fail('expected InvalidArgumentException');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertStringContainsString('not found', $e->getMessage());
+		}
+		foreach ($requests as $req) {
+			$this->assertNotSame('POST', $req['method']);
+		}
+	}
+
+	public function testReplyToNonListReviewsResponseIsAnError(): void
+	{
+		$tools = $this->makeTools($requests, [
+			['code' => 404, 'body' => '{}'],
+			['code' => 200, 'body' => '{"message":"Not Found"}'],  // PR missing: error doc, not a list
+		]);
+		try {
+			$tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
+				['reply_to' => 42, 'body' => 'ack'],
+			], null, null, null, null, null, 'test', 'me');
+			$this->fail('expected InvalidArgumentException');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertStringContainsString('could not list reviews', $e->getMessage());
 		}
 	}
 }

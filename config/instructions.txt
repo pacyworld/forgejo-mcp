@@ -4,6 +4,8 @@ Every tool except list_forgejo_instances and get_forgejo_mcp_server_version take
 
 Most resource families are one tool selected by an 'action' enum; the tool description lists each action's required parameters, and the server rejects calls missing them with an error naming what is missing. High-traffic tools stay standalone (create_issue, list_repo_issues, get_issue_by_index, create_pull_request, merge_pull_request, get_file_content). docs/TOOLS.md maps pre-2.0.0 tool names to replacements; unknown-tool errors include the replacement tool and action.
 
+Writes are attributed to the MCP's configured token: get_my_user_info confirms which account. A shell curl in the same session uses a different credential, which splits the audit trail across two authors.
+
 Tips:
 - workflow action=job_logs_by_id and download_run_logs require Forgejo 16+; get_forgejo_version reports what an instance supports.
 - Resources (forgejo:// URIs) provide read-only access to specific entities by URI.

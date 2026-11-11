@@ -7,6 +7,18 @@ the tool description lists each action's required parameters. Per-action
 requirements are enforced server-side: a call missing one fails with an error
 naming the missing parameters.
 
+## Which tool for what
+
+Write surface that hides inside read-looking tool families:
+
+| Task | Tool |
+|------|------|
+| Edit a PR title/body/state/base | `pull_request` `action=update` |
+| Edit an issue **or PR** body | `issue` `action=update` (`index` accepts a PR number) |
+| Answer review comments on an existing review | `pull_review` `action=comment` |
+| Read or remove one review comment | `pull_review` `action=get_comment` / `delete_comment` |
+| Confirm which account writes are attributed to | `get_my_user_info` |
+
 ## Standalone (high-traffic)
 
 | Tool | Description |
@@ -33,7 +45,7 @@ naming the missing parameters.
 | `team` | `list` `search` `create` `add_member` `remove_member` `add_repo` `remove_repo` | `*_org_teams` + `*_team_*` tools |
 | `package` | `list` `get` `list_files` `delete` | the 4 `*package*` tools |
 | `pull_request` | `list` `get` `update` `files` `diff` | `list_repo_pull_requests`, `get_pull_request_by_index`, `update_pull_request`, `list_pull_request_files`, `get_pull_request_diff` |
-| `pull_review` | `list` `get` `comments` `create` `submit` `delete` `dismiss` `request_reviewers` `delete_requests` | the 9 `*review*` tools |
+| `pull_review` | `list` `get` `comments` `create` `comment` `get_comment` `delete_comment` `submit` `delete` `dismiss` `request_reviewers` `delete_requests` | the 9 `*review*` tools |
 | `push_mirror` | `list` `add` `get` `delete` `sync` | the 5 `*_push_mirror(s)` tools |
 | `release` | `list` `get_by_id` `get_by_tag` `latest` `create` `edit` `delete` `delete_by_tag` | the 8 `*release*` tools |
 | `repo` | `list_mine` `create` `fork` | `list_my_repos`, `create_repo`, `fork_repo` |

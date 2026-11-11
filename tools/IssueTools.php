@@ -20,14 +20,14 @@ class IssueTools extends ConsolidatedToolBase
 {
 	#[McpTool(
 		name: 'issue',
-		description: 'Modify an issue. Actions and their required parameters: update(owner, repo, index; only given fields change; optional title, body, state, milestone, assignees), state_change(owner, repo, index, state).',
+		description: 'Modify an issue (index also accepts a PR number; issues and PRs share one number space). Actions and their required parameters: update(owner, repo, index; only given fields change; optional title, body, state, milestone, assignees), state_change(owner, repo, index, state).',
 		inputSchema: [
 			'type' => 'object',
 			'properties' => [
 				'action' => ['type' => 'string', 'enum' => ['update', 'state_change']],
 				'owner' => ['type' => 'string'],
 				'repo' => ['type' => 'string'],
-				'index' => ['type' => 'integer', 'description' => 'Issue number'],
+				'index' => ['type' => 'integer', 'description' => 'Issue or PR number'],
 				'title' => ['type' => 'string'],
 				'body' => ['type' => 'string'],
 				'state' => ['type' => 'string', 'description' => 'open|closed'],

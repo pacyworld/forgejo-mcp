@@ -140,22 +140,42 @@ class ReviewTools extends ConsolidatedToolBase
 		$created = [];
 		foreach ($resolved as $i => $comment) {
 			try {
-				$created[] = $client->post("repos/{$owner}/{$repo}/pulls/{$index}/reviews/{$review_id}/comments", $comment);
+				$result = $client->post("repos/{$owner}/{$repo}/pulls/{$index}/reviews/{$review_id}/comments", $comment);
 			} catch (\Throwable $e) {
-				$ids = array_values(array_filter(array_map(fn($c) => $c['id'] ?? null, $created)));
-				$progress = count($created) . '/' . count($resolved) . ' comments already created'
-					. ($ids !== [] ? ' (ids: ' . implode(',', $ids) . ')' : '');
-				$timeoutNote = $e instanceof \Forgejo\TimeoutException
-					? ' The timed-out request may still have completed server-side.'
-					: '';
-				throw new \RuntimeException(
-					"pull_review action 'comment': comments[{$i}] POST failed: {$e->getMessage()}."
-					. "{$timeoutNote} {$progress}. Do not retry the whole batch; verify, then resume from comments[{$i}].",
-					0, $e
-				);
+				throw $this->commentBatchFailure($e, $created, $resolved, $i);
 			}
+			if (!isset($result['id'])) {
+				// An API error with a decodable body arrives as the error
+				// document ({message,...}), not an exception — the same
+				// quirk as the reply_to GET. A created comment always
+				// carries its id; anything else is a failure.
+				$detail = is_array($result) && isset($result['message'])
+					? (string)$result['message']
+					: 'unexpected response';
+				throw $this->commentBatchFailure(new \RuntimeException($detail), $created, $resolved, $i);
+			}
+			$created[] = $result;
 		}
 		return ['created' => $created, 'count' => count($created)];
+	}
+
+	/**
+	 * Failure at batch entry $i: report how many comments already landed so
+	 * a retry resumes instead of duplicating them.
+	 */
+	private function commentBatchFailure(\Throwable $e, array $created, array $resolved, int $i): \RuntimeException
+	{
+		$ids = array_values(array_filter(array_map(fn($c) => $c['id'] ?? null, $created)));
+		$progress = count($created) . '/' . count($resolved) . ' comments already created'
+			. ($ids !== [] ? ' (ids: ' . implode(',', $ids) . ')' : '');
+		$timeoutNote = $e instanceof \Forgejo\TimeoutException
+			? ' The timed-out request may still have completed server-side.'
+			: '';
+		return new \RuntimeException(
+			"pull_review action 'comment': comments[{$i}] POST failed: {$e->getMessage()}."
+			. "{$timeoutNote} {$progress}. Do not retry the whole batch; verify, then resume from comments[{$i}].",
+			0, $e
+		);
 	}
 
 	public function get_review_comment(string $owner, string $repo, int $index, int $review_id, int $comment_id, string $instance = '', string $user = ''): array

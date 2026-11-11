@@ -53,7 +53,10 @@ class ReviewToolsTest extends TestCase
 
 	public function testCommentPostsEachEntryToTheExistingReview(): void
 	{
-		$tools = $this->makeTools($requests);
+		$tools = $this->makeTools($requests, [
+			['code' => 200, 'body' => '{"id":100,"path":"a.php"}'],
+			['code' => 200, 'body' => '{"id":101,"path":"b.php"}'],
+		]);
 		$result = $tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
 			['path' => 'a.php', 'body' => 'first', 'new_position' => 7],
 			['path' => 'b.php', 'body' => 'second', 'old_position' => 3],
@@ -104,6 +107,27 @@ class ReviewToolsTest extends TestCase
 			$this->assertStringContainsString('resume from comments[1]', $e->getMessage());
 		}
 		$this->assertCount(2, $requests);
+	}
+
+	public function testCommentPostErrorDocumentCountsAsFailure(): void
+	{
+		// Real transport decodes an error-status JSON body into the error
+		// document instead of throwing; the shape check must flag it.
+		$tools = $this->makeTools($requests, [
+			['code' => 200, 'body' => '{"id":100,"path":"a.php"}'],
+			['code' => 200, 'body' => '{"message":"json: cannot unmarshal string"}'],
+		]);
+		try {
+			$tools->pull_review('comment', 'o', 'r', 5, 11, null, null, null, [
+				['path' => 'a.php', 'body' => 'first', 'new_position' => 1],
+				['path' => 'b.php', 'body' => 'second', 'new_position' => 2],
+			], null, null, null, null, null, 'test', 'me');
+			$this->fail('expected RuntimeException');
+		} catch (\RuntimeException $e) {
+			$this->assertStringContainsString('cannot unmarshal', $e->getMessage());
+			$this->assertStringContainsString('1/2 comments already created', $e->getMessage());
+			$this->assertStringContainsString('ids: 100', $e->getMessage());
+		}
 	}
 
 	public function testReplyToReusesPathAndPositionAndPrefixesBody(): void

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- `pull_review` three new actions (#14, #15): `comment` appends comments to an existing review (`POST /pulls/{i}/reviews/{id}/comments`, one call per comment, so answers land on the review they belong to instead of opening a new one), `get_comment` and `delete_comment` read/remove a single review comment. `comment` entries may carry `reply_to:<comment_id>` to answer a comment in place: the referenced comment is fetched (same review first, then every other review on the PR), its path/position reused, and its id prefixed to the body as `Re <id>.`; Forgejo exposes no true reply route. All entries are resolved and validated before the first POST, and a mid-batch failure names the ids already created so a retry resumes rather than duplicates. Single-comment editing remains impossible (the API offers GET/DELETE only); the tool description says so.
+- `docs/TOOLS.md`: a "which tool for what" table for write surface hidden in read-looking families (#16): `pull_request action=update` for PR edits, `issue action=update` for issue or PR bodies, `get_my_user_info` for write attribution.
+- `config/instructions.txt`: one line noting writes are attributed to the MCP's own token (`get_my_user_info` confirms it) so a same-session `curl` doesn't split the audit trail (#16).
+- `issue` tool: description now states `index` accepts a PR number (#16).
+
+### Changed
+- `tests/tools-list.budget` raised to 27,170 bytes / 6,028 tokens for the three new `pull_review` actions and longer descriptions.
+
 ## [2.1.0] - 2026-10-22
 
 ### Changed

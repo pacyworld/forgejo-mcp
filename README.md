@@ -108,7 +108,7 @@ Since v2.0.0 most resource families are **one tool per family**, selected by an 
 | `issue_comment` | `list` `get` `create` `edit` `delete` |
 | `label` | `list_repo` `list_org` `add` `remove` |
 | `pull_request` | `list` `get` `update` `files` `diff` |
-| `pull_review` | `list` `get` `comments` `create` `submit` `delete` `dismiss` `request_reviewers` `delete_requests` |
+| `pull_review` | `list` `get` `comments` `create` `comment` `get_comment` `delete_comment` `submit` `delete` `dismiss` `request_reviewers` `delete_requests` |
 | `release` | `list` `get_by_id` `get_by_tag` `latest` `create` `edit` `delete` `delete_by_tag` |
 | `notification` | `check` `list_repo` `get_thread` `mark_read` `mark_all_read` `mark_repo_read` |
 | `org` | `get` `create` `edit` `delete` `list_mine` `list_user` `list_members` `check_membership` `remove_member` |

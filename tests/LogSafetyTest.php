@@ -110,6 +110,31 @@ class LogSafetyTest extends TestCase
 				$id++;
 			}
 
+			// A long valid string id must not stall the reply or bypass log
+			// redaction.
+			$longId = str_repeat('i', 65536);
+			$started = microtime(true);
+			$probe->send([
+				'jsonrpc' => '2.0',
+				'id' => $longId,
+				'method' => 'tools/call',
+				'params' => [
+					'name' => 'repo',
+					'arguments' => [
+						'action' => 'mirror_sync',
+						'owner' => 'o',
+						'repo' => 'r',
+						'instance' => 'probe',
+						'user' => 'me',
+					],
+				],
+			]);
+			$longResponse = $probe->await($longId, 20.0);
+			$longElapsed = microtime(true) - $started;
+			$this->assertNotNull($longResponse, 'long-id tools/call timed out');
+			$this->assertSame($cases['r'], $longResponse['result']['content'][0]['text'] ?? null);
+			$this->assertLessThan(1.0, $longElapsed);
+
 			$probe->closeStdin();
 			$probe->waitForExit(5.0);
 

@@ -124,6 +124,60 @@ class RedactingLoggerTest extends TestCase
 		$this->assertStringContainsString('-> 200 in 1.2ms', $log);
 	}
 
+	public function testLongStringIdIsParsedLinearlyAndPreserved(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$id = str_repeat('a', 65536);
+		$line = 'Error tools/call \'repo\' (id="' . $id . '") tool reported failure after 1.2ms: upstream secret';
+		$started = microtime(true);
+		$logger->debug($line);
+		$elapsed = microtime(true) - $started;
+
+		$log = file_get_contents($this->logFile);
+		$this->assertLessThan(0.5, $elapsed);
+		$this->assertStringContainsString('(id="' . $id . '") tool reported failure after 1.2ms: [redacted]', $log);
+		$this->assertStringNotContainsString('upstream secret', $log);
+	}
+
+	public function testQuotedIdContainingMsAndIdMarkerIsPreserved(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$id = 'client sent "at" (id=fake) 100ms: probe';
+		$encodedId = json_encode($id);
+		$logger->debug('Error tools/call \'repo\' (id=' . $encodedId . ') tool reported failure after 2.5ms: upstream secret');
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString('(id=' . $encodedId . ') tool reported failure after 2.5ms: [redacted]', $log);
+		$this->assertStringNotContainsString('upstream secret', $log);
+	}
+
+	public function testMalformedErrorSummaryFailsClosed(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$logger->debug('Error tools/call (id="unterminated) tool reported failure after 1ms: upstream secret');
+		$logger->debug('Error bare message upstream secret');
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringNotContainsString('upstream secret', $log);
+		$this->assertStringContainsString('[redacted]', $log);
+	}
+
+	public function testRedactionDoesNotDependOnPcreBudget(): void
+	{
+		$previous = ini_get('pcre.backtrack_limit');
+		ini_set('pcre.backtrack_limit', '1');
+		try {
+			$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+			$logger->debug('Error tools/call \'repo\' (id=2) tool reported failure after 1.2ms: upstream secret');
+			$logger->debug('Sending (len=10 sha256=' . str_repeat('0', 64) . '): upstream secret');
+		} finally {
+			ini_set('pcre.backtrack_limit', (string)$previous);
+		}
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringNotContainsString('upstream secret', $log);
+	}
+
 	public function testUnrelatedMessagesPassThrough(): void
 	{
 		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');

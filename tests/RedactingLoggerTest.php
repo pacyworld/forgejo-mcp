@@ -20,59 +20,118 @@ class RedactingLoggerTest extends TestCase
 		}
 	}
 
-	public function testRegisteredTextIsRedactedOnAllLevels(): void
+	public function testToolFailureSummaryRedactsErrorDetail(): void
 	{
 		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
-		$logger->addSensitive('upstream says token secret-123');
-
-		$logger->debug('debug upstream says token secret-123');
-		$logger->info('info upstream says token secret-123');
-		$logger->error('error upstream says token secret-123');
-		$logger('invoke upstream says token secret-123');
+		$detail = "fixture \"quoted\"\n日本語 qa-escaped";
+		$logger("Error tools/call 'repo' (id=2) tool reported failure after 1.2ms: {$detail}");
 
 		$log = file_get_contents($this->logFile);
-		$this->assertStringNotContainsString('secret-123', $log);
-		$this->assertStringNotContainsString('upstream says', $log);
-		$this->assertSame(4, substr_count($log, '[redacted]'));
+		$this->assertStringContainsString("tool reported failure after 1.2ms: [redacted]", $log);
+		$this->assertStringNotContainsString('qa-escaped', $log);
+		$this->assertStringNotContainsString('quoted', $log);
+		$this->assertStringNotContainsString('日本語', $log);
+	}
+
+	public function testOuterExceptionSummaryRedactsErrorDetail(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$logger->debug("Error tools/call 'repo' (id=2) 3.4ms: upstream secret");
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString("(id=2) 3.4ms: [redacted]", $log);
+		$this->assertStringNotContainsString('upstream secret', $log);
+	}
+
+	public function testSelfReferentialMessageDoesNotHang(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$logger->debug('Error tools/call (id=1) tool reported failure after 1ms: [redacted] already in upstream error');
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString('after 1ms: [redacted]', $log);
+	}
+
+	public function testOutgoingErrorResponsePreviewIsRedacted(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$sentinel = 'qa-escaped';
+		$message = "fixture \"quoted\"\n日本語 {$sentinel}";
+		$json = json_encode([
+			'jsonrpc' => '2.0',
+			'id' => 2,
+			'result' => ['content' => [['type' => 'text', 'text' => $message]], 'isError' => true],
+		], JSON_UNESCAPED_SLASHES);
+		$logger->debug('Sending (' . Logger::digest($json) . '): ' . Logger::truncate($json));
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString('Sending (' . Logger::digest($json) . '): [redacted]', $log);
+		$this->assertStringNotContainsString($sentinel, $log);
+		$this->assertStringNotContainsString('日本語', $log);
+		$this->assertStringNotContainsString('quoted', $log);
+	}
+
+	public function testTruncatedOutgoingPreviewIsRedacted(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$message = 'fixture upstream ' . str_repeat('long text ', 30) . 'qa-long';
+		$json = json_encode([
+			'jsonrpc' => '2.0',
+			'id' => 2,
+			'result' => ['content' => [['type' => 'text', 'text' => $message]], 'isError' => true],
+		], JSON_UNESCAPED_SLASHES);
+		$logger->debug('Sending (' . Logger::digest($json) . '): ' . Logger::truncate($json));
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString('Sending (' . Logger::digest($json) . '): [redacted]', $log);
+		$this->assertStringNotContainsString('fixture upstream', $log);
+		$this->assertStringNotContainsString('qa-long', $log);
+	}
+
+	public function testJsonRpcErrorResponsePreviewIsRedacted(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$json = json_encode([
+			'jsonrpc' => '2.0',
+			'id' => 2,
+			'error' => ['code' => -32603, 'message' => 'upstream secret'],
+		], JSON_UNESCAPED_SLASHES);
+		$logger->debug('Sending (' . Logger::digest($json) . '): ' . Logger::truncate($json));
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString('Sending (' . Logger::digest($json) . '): [redacted]', $log);
+		$this->assertStringNotContainsString('upstream secret', $log);
+	}
+
+	public function testCompleteSuccessfulOutgoingPreviewIsPreserved(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$json = '{"jsonrpc":"2.0","id":1,"result":{"ok":true}}';
+		$logger->debug('Sending (' . Logger::digest($json) . '): ' . Logger::truncate($json));
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString($json, $log);
+	}
+
+	public function testClientStatusLineIsNotAltered(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$logger->error('HTTP POST https://example.com/api/v1/repos/o/r/mirror-sync failed after 1.2ms (HTTP 403)');
+		$logger->debug('HTTP POST https://example.com/api/v1/repos/o/r/mirror-sync -> 200 in 1.2ms');
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringContainsString('(HTTP 403)', $log);
+		$this->assertStringContainsString('-> 200 in 1.2ms', $log);
 	}
 
 	public function testUnrelatedMessagesPassThrough(): void
 	{
 		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
-		$logger->addSensitive('some upstream failure');
-
-		$logger->debug('HTTP GET https://example.com/api/v1/user -> 200');
-
-		$log = file_get_contents($this->logFile);
-		$this->assertStringContainsString('HTTP GET https://example.com/api/v1/user -> 200', $log);
-	}
-
-	public function testTruncatedPrefixIsRedacted(): void
-	{
-		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
-		$message = str_repeat('long upstream message ', 20);
-		$logger->addSensitive($message);
-
-		// Simulate a log preview truncated mid-message.
-		$preview = substr($message, 0, 120);
-		$logger->debug('preview: ' . $preview . '...');
+		$logger->info('Server started');
+		$logger->error('HTTP GET https://example.com/api/v1/user failed after 1ms (HTTP 500)');
 
 		$log = file_get_contents($this->logFile);
-		$this->assertStringNotContainsString('long upstream message', $log);
-		$this->assertStringContainsString('[redacted]', $log);
-	}
-
-	public function testJsonEscapedFormIsRedacted(): void
-	{
-		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
-		$message = "upstream \"quoted\" token: secret-xyz";
-		$logger->addSensitive($message);
-
-		$json = json_encode(['result' => ['content' => [['text' => $message]], 'isError' => true]], JSON_UNESCAPED_SLASHES);
-		$logger->debug('Sending (len=' . strlen($json) . '): ' . Logger::truncate($json));
-
-		$log = file_get_contents($this->logFile);
-		$this->assertStringNotContainsString('secret-xyz', $log);
-		$this->assertStringContainsString('[redacted]', $log);
+		$this->assertStringContainsString('[INFO] Server started', $log);
+		$this->assertStringContainsString('(HTTP 500)', $log);
 	}
 }

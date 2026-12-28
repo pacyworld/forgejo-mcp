@@ -50,7 +50,7 @@ class RedactingLogger extends \EnchiladaMCP\Logger
 		if (str_starts_with($message, 'Error ')) {
 			return self::redactErrorSummary($message);
 		}
-		if (str_starts_with($message, 'Sending (')) {
+		if (str_starts_with($message, 'Sending ')) {
 			return self::redactSending($message);
 		}
 		return $message;
@@ -192,7 +192,11 @@ class RedactingLogger extends \EnchiladaMCP\Logger
 	 */
 	private static function redactSending(string $message): string
 	{
-		$prefixLen = strlen('Sending (len=');
+		$prefix = 'Sending (len=';
+		if (!str_starts_with($message, $prefix)) {
+			return 'Sending ' . self::REDACTED;
+		}
+		$prefixLen = strlen($prefix);
 		$n = strlen($message);
 		$digitsStart = $prefixLen;
 		$p = $digitsStart;
@@ -222,12 +226,13 @@ class RedactingLogger extends \EnchiladaMCP\Logger
 			return $meta . ' ' . self::REDACTED;
 		}
 		$decoded = json_decode($preview, true);
-		if (!is_array($decoded)
-			|| isset($decoded['error'])
-			|| (($decoded['result']['isError'] ?? false) === true)
-		) {
-			return $meta . ' ' . self::REDACTED;
-		}
-		return $message;
+		$keep = is_array($decoded)
+			&& ($decoded['jsonrpc'] ?? null) === '2.0'
+			&& array_key_exists('id', $decoded)
+			&& array_key_exists('result', $decoded)
+			&& !array_key_exists('error', $decoded)
+			&& is_array($decoded['result'])
+			&& ($decoded['result']['isError'] ?? false) !== true;
+		return $keep ? $message : $meta . ' ' . self::REDACTED;
 	}
 }

@@ -103,6 +103,27 @@ class RedactingLoggerTest extends TestCase
 		$this->assertStringNotContainsString('upstream secret', $log);
 	}
 
+	public function testMalformedSendingRecordsFailClosed(): void
+	{
+		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
+		$success = '{"jsonrpc":"2.0","id":1,"result":{"ok":true}}';
+		$digest = Logger::digest($success);
+		$noEnvelope = '{"ok":"qa-secret"}';
+		$errorNull = '{"jsonrpc":"2.0","id":1,"result":{"content":[]},"error":null}';
+
+		$logger->debug('Sending (bad=' . substr($digest, 4) . '): ' . $success);
+		$logger->debug('Sending garbage qa-secret');
+		$logger->debug('Sending (' . Logger::digest($noEnvelope) . '): ' . $noEnvelope);
+		$logger->debug('Sending (' . Logger::digest($errorNull) . '): ' . $errorNull);
+
+		$log = file_get_contents($this->logFile);
+		$this->assertStringNotContainsString('"ok":true', $log);
+		$this->assertStringNotContainsString('qa-secret', $log);
+		$this->assertStringNotContainsString('"content":[]', $log);
+		$this->assertSame(2, substr_count($log, 'Sending [redacted]'));
+		$this->assertSame(2, substr_count($log, '): [redacted]'));
+	}
+
 	public function testCompleteSuccessfulOutgoingPreviewIsPreserved(): void
 	{
 		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
@@ -127,7 +148,7 @@ class RedactingLoggerTest extends TestCase
 	public function testLongStringIdIsParsedLinearlyAndPreserved(): void
 	{
 		$logger = new RedactingLogger($this->logFile, RedactingLogger::LEVEL_DEBUG, false, 'test');
-		$id = str_repeat('a', 65536);
+		$id = str_repeat('1', 65536);
 		$line = 'Error tools/call \'repo\' (id="' . $id . '") tool reported failure after 1.2ms: upstream secret';
 		$started = microtime(true);
 		$logger->debug($line);

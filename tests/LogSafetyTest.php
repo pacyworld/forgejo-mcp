@@ -112,7 +112,7 @@ class LogSafetyTest extends TestCase
 
 			// A long valid string id must not stall the reply or bypass log
 			// redaction.
-			$longId = str_repeat('i', 65536);
+			$longId = str_repeat('1', 65536);
 			$started = microtime(true);
 			$probe->send([
 				'jsonrpc' => '2.0',

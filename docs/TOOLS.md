@@ -18,6 +18,7 @@ Write surface that hides inside read-looking tool families:
 | Answer review comments on an existing review | `pull_review` `action=comment` |
 | Read or remove one review comment | `pull_review` `action=get_comment` / `delete_comment` |
 | Confirm which account writes are attributed to | `get_my_user_info` |
+| Sync a pull mirror on demand | `repo` `action=mirror_sync` (needs write (push) permission, not admin; returns once accepted, runs in background; verify with `tag action=get` or `list_repo_commits`) |
 
 ## Standalone (high-traffic)
 
@@ -48,7 +49,7 @@ Write surface that hides inside read-looking tool families:
 | `pull_review` | `list` `get` `comments` `create` `comment` `get_comment` `delete_comment` `submit` `delete` `dismiss` `request_reviewers` `delete_requests` | the 9 `*review*` tools |
 | `push_mirror` | `list` `add` `get` `delete` `sync` | the 5 `*_push_mirror(s)` tools |
 | `release` | `list` `get_by_id` `get_by_tag` `latest` `create` `edit` `delete` `delete_by_tag` | the 8 `*release*` tools |
-| `repo` | `list_mine` `create` `fork` | `list_my_repos`, `create_repo`, `fork_repo` |
+| `repo` | `list_mine` `create` `fork` `mirror_sync` | `list_my_repos`, `create_repo`, `fork_repo` |
 | `tag` | `list` `get` `create` `delete` | the 4 `*tag*` tools |
 | `time_tracking` | `list_issue` `list_repo` `list_mine` `add` `reset` `delete_entry` `start_stopwatch` `stop_stopwatch` `cancel_stopwatch` `list_stopwatches` | the 10 time/stopwatch tools |
 | `workflow` | `dispatch` `list_runs` `get_run` `list_jobs` `job_logs` `job_logs_by_id` `download_run_logs` | the 7 workflow-logs tools (`job_logs_by_id`/`download_run_logs` need Forgejo 16+) |

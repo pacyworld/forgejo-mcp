@@ -88,6 +88,167 @@ class ClientTest extends TestCase
 		$client->get('admin/users');
 	}
 
+	public function testForgejoJsonErrorMessageIsUsedVerbatim(): void
+	{
+		$client = $this->makeClient(fn() => [
+			'code' => 403,
+			'body' => '{"message":"user should have a permission to write to a repo","url":"https://example.com/api/swagger"}',
+		]);
+
+		try {
+			$client->post('repos/o/r/mirror-sync');
+			$this->fail('expected ClientException');
+		} catch (ClientException $e) {
+			$this->assertSame(403, $e->getCode());
+			$this->assertSame('user should have a permission to write to a repo', $e->getMessage());
+		}
+	}
+
+	public function testRealTransportRaisesJsonErrorDocumentAsException(): void
+	{
+		foreach ([
+			[400, 'Repository is not a mirror'],
+			[403, 'user should have a permission to write to a repo'],
+		] as [$code, $message]) {
+			$client = $this->makeRealTransportClient($code, ['message' => $message, 'url' => 'https://example.com/api/swagger']);
+
+			try {
+				$client->post('repos/o/r/mirror-sync');
+				$this->fail('expected ClientException');
+			} catch (ClientException $e) {
+				$this->assertSame($code, $e->getCode());
+				$this->assertSame($message, $e->getMessage());
+			}
+		}
+	}
+
+	/**
+	 * Build a Client whose real-transport path gets a canned decoded body
+	 * and HTTP status, bypassing the injected test HTTP handler.
+	 */
+	private function makeRealTransportClient(int $code, mixed $decoded): Client
+	{
+		$http = new class($code, $decoded) extends \Enchilada\Tortilla\HttpClient {
+			public function __construct(private int $code, private mixed $decoded)
+			{
+			}
+
+			public function call(string $method, $data = null, $httpVerb = 'GET', array $extraHeaders = [], ?int $timeout = null, string $format = 'json', ?callable $writeCallback = null)
+			{
+				return $format === 'raw' ? json_encode($this->decoded) : $this->decoded;
+			}
+
+			public function getHttpCode(): int
+			{
+				return $this->code;
+			}
+
+			public function getLastCurlErrno(): int
+			{
+				return 0;
+			}
+
+			public function getLastCurlError(): string
+			{
+				return '';
+			}
+		};
+
+		$client = new Client('https://example.com', 'test-token');
+		(new \ReflectionProperty(Client::class, 'http'))->setValue($client, $http);
+		return $client;
+	}
+
+	public function testBodylessPostBuildsNoContentTypeHeader(): void
+	{
+		$multi = new class('https://example.com') extends \EnchiladaMultiHTTP {
+			public array $specs = [];
+
+			public function __construct(string $endpoint)
+			{
+				parent::__construct($endpoint);
+			}
+
+			public function perform(array $spec, $writeCallback = null, $onProgress = null): array
+			{
+				$this->specs[] = $spec;
+				return [
+					'raw' => '',
+					'http_code' => 200,
+					'curl_errno' => CURLE_OK,
+					'curl_error' => '',
+					'headers' => [],
+					'sse_done' => false,
+				];
+			}
+		};
+
+		$client = new Client('https://example.com', 'test-token');
+		(new \ReflectionProperty(Client::class, 'http'))->setValue($client, new \Enchilada\Tortilla\HttpClient($multi));
+
+		$this->assertSame([], $client->post('repos/o/r/mirror-sync'));
+		$this->assertCount(1, $multi->specs);
+		$spec = $multi->specs[0];
+		$this->assertSame('POST', $spec['verb']);
+		$this->assertStringEndsWith('/api/v1/repos/o/r/mirror-sync', $spec['url']);
+		$this->assertNull($spec['payload']);
+		foreach ($spec['headers'] as $header) {
+			$this->assertStringStartsNotWith('Content-Type:', $header);
+		}
+	}
+
+	public function testBodylessPostStillDecodesJsonResponse(): void
+	{
+		$multi = new class('https://example.com') extends \EnchiladaMultiHTTP {
+			public function __construct(string $endpoint)
+			{
+				parent::__construct($endpoint);
+			}
+
+			public function perform(array $spec, $writeCallback = null, $onProgress = null): array
+			{
+				return [
+					'raw' => '{"synced":true}',
+					'http_code' => 200,
+					'curl_errno' => CURLE_OK,
+					'curl_error' => '',
+					'headers' => [],
+					'sse_done' => false,
+				];
+			}
+		};
+
+		$client = new Client('https://example.com', 'test-token');
+		(new \ReflectionProperty(Client::class, 'http'))->setValue($client, new \Enchilada\Tortilla\HttpClient($multi));
+
+		$this->assertSame(['synced' => true], $client->post('repos/o/r/mirror-sync'));
+	}
+
+	public function testUpstreamErrorMessageIsNotLoggedVerbatim(): void
+	{
+		$sentinel = 'qa-fake-auth-sentinel';
+		$upstream = "fixture upstream message: token {$sentinel}";
+		$client = $this->makeRealTransportClient(403, ['message' => $upstream, 'url' => 'https://example.com/api/swagger']);
+		$client->setLogger($this->makeFileLogger($logFile));
+
+		try {
+			$client->post('repos/o/r/mirror-sync');
+			$this->fail('expected ClientException');
+		} catch (ClientException $e) {
+			$this->assertSame(403, $e->getCode());
+			$this->assertSame($upstream, $e->getMessage());
+		}
+
+		$log = file_get_contents($logFile);
+		unlink($logFile);
+
+		$this->assertStringContainsString('[ERROR]', $log);
+		$this->assertStringContainsString('(HTTP 403)', $log);
+		$this->assertStringContainsString('https://example.com/api/v1/repos/o/r/mirror-sync', $log);
+		$this->assertStringNotContainsString($sentinel, $log);
+		$this->assertStringNotContainsString('fixture upstream message', $log);
+	}
+
 	public function testNotFoundThrows(): void
 	{
 		$client = $this->makeClient(fn() => ['code' => 404, 'body' => 'Not Found']);

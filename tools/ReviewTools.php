@@ -145,10 +145,9 @@ class ReviewTools extends ConsolidatedToolBase
 				throw $this->commentBatchFailure($e, $created, $resolved, $i);
 			}
 			if (!isset($result['id'])) {
-				// An API error with a decodable body arrives as the error
-				// document ({message,...}), not an exception — the same
-				// quirk as the reply_to GET. A created comment always
-				// carries its id; anything else is a failure.
+				// Defensive shape check: a comment POST always returns its
+				// id; an unexpected response shape (e.g. an error document
+				// delivered with 200) is a failure.
 				$detail = is_array($result) && isset($result['message'])
 					? (string)$result['message']
 					: 'unexpected response';
@@ -231,8 +230,8 @@ class ReviewTools extends ConsolidatedToolBase
 				}
 				return null;
 			}
-			// A 404 with a decodable JSON body arrives as the error document,
-			// not an exception; check the shape, not just for an exception.
+			// Defensive shape check: a review comment carries id and path;
+			// an unexpected response shape is treated as a miss.
 			return (isset($hit['id'], $hit['path'])) ? $hit : null;
 		};
 

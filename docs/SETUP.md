@@ -177,7 +177,7 @@ What is logged at `debug` level:
 - **Protocol** — every request with method, id, tool name, per-argument digests, duration in ms, and outcome (OK / tool error / exception).
 - **HTTP** — every Forgejo API call with method, URL, body digest, status code, and duration; errors include the failure reason.
 
-Privacy: secrets and tokens are **never** written to the log. Request/response bodies and string arguments are reduced to `len=N sha256=...` digests (byte-exactness can still be verified by comparing digests), Authorization headers are never logged, and `token=`/`access_token=` URL parameters are redacted.
+Privacy: secrets and tokens are **never** written to the log. Request/response bodies and string arguments are reduced to `len=N sha256=...` digests (byte-exactness can still be verified by comparing digests), Authorization headers are never logged, and `token=`/`access_token=` URL parameters are redacted. Protocol tool-failure summaries omit error detail, and outgoing-response previews are logged only for complete, non-error JSON replies; callers still receive upstream Forgejo error messages verbatim.
 
 ## Troubleshooting
 

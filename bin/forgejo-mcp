@@ -53,6 +53,7 @@ use EnchiladaMCP\McpServer;
 use Enchilada\Tortilla\ComalEventLoop;
 use Enchilada\Tortilla\StdioTransport;
 use Forgejo\InstanceManager;
+use Forgejo\RedactingLogger;
 
 // --- Configuration ---
 
@@ -85,7 +86,7 @@ foreach ($argv ?? [] as $arg) {
 }
 
 $logLevelValue = Logger::levelFromString($logLevel) ?? Logger::LEVEL_DEBUG;
-$logger = new Logger($logPath, $logLevelValue, $logStderr, APPLICATION_SLUG);
+$logger = new RedactingLogger($logPath, $logLevelValue, $logStderr, APPLICATION_SLUG);
 
 // Default config location
 if ($configPath === null) {
@@ -113,7 +114,7 @@ if ($configPath === null || !file_exists($configPath)) {
 
 if ($logPath !== null && @file_put_contents($logPath, '', FILE_APPEND) === false) {
 	fwrite(STDERR, "[forgejo-mcp] WARNING: Log file not writable: {$logPath}\n");
-	$logger = new Logger(null, $logLevelValue, $logStderr, APPLICATION_SLUG);
+	$logger = new RedactingLogger(null, $logLevelValue, $logStderr, APPLICATION_SLUG);
 }
 
 $logger->info(APPLICATION_NAME . ' ' . APPLICATION_VERSION . " starting (pid " . getmypid() . ", php " . PHP_VERSION . ')');

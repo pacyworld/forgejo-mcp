@@ -543,29 +543,40 @@ class Client
 	{
 		$decoded = json_decode($responseBody, true);
 		if (is_array($decoded) && isset($decoded['message']) && is_string($decoded['message']) && $decoded['message'] !== '') {
-			return new ClientException($decoded['message'], $httpCode);
+			return $this->registerHttpError(new ClientException($decoded['message'], $httpCode));
 		}
 
 		if ($httpCode === 401) {
-			return new ClientException("Authentication failed (401) for {$url}. Check access token.", 401);
+			return $this->registerHttpError(new ClientException("Authentication failed (401) for {$url}. Check access token.", 401));
 		}
 		if ($httpCode === 403) {
-			return new ClientException("Access denied (403) for {$url}. Insufficient token permissions.", 403);
+			return $this->registerHttpError(new ClientException("Access denied (403) for {$url}. Insufficient token permissions.", 403));
 		}
 		if ($httpCode === 404) {
-			return new ClientException("Not found (404) for {$url}.", 404);
+			return $this->registerHttpError(new ClientException("Not found (404) for {$url}.", 404));
 		}
 		if ($httpCode === 409) {
-			return new ClientException("Conflict (409) for {$url}: {$responseBody}", 409);
+			return $this->registerHttpError(new ClientException("Conflict (409) for {$url}: {$responseBody}", 409));
 		}
 		if ($httpCode === 422) {
-			return new ClientException("Validation error (422) for {$url}: {$responseBody}", 422);
+			return $this->registerHttpError(new ClientException("Validation error (422) for {$url}: {$responseBody}", 422));
 		}
 		if ($httpCode >= 500) {
-			return new ClientException("Server error ({$httpCode}) for {$url}: {$responseBody}", $httpCode);
+			return $this->registerHttpError(new ClientException("Server error ({$httpCode}) for {$url}: {$responseBody}", $httpCode));
 		}
 		$detail = $responseBody !== '' ? ": {$responseBody}" : '';
-		return new ClientException("Client error ({$httpCode}) for {$url}{$detail}", $httpCode);
+		return $this->registerHttpError(new ClientException("Client error ({$httpCode}) for {$url}{$detail}", $httpCode));
+	}
+
+	/**
+	 * Mark the HTTP error message as sensitive so protocol logs redact it.
+	 */
+	private function registerHttpError(ClientException $e): ClientException
+	{
+		if ($this->logger instanceof RedactingLogger) {
+			$this->logger->addSensitive($e->getMessage());
+		}
+		return $e;
 	}
 
 	/**

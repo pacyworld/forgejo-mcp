@@ -8,7 +8,7 @@
 ### Fixed
 - Bodyless non-GET requests no longer send `Content-Type: application/json` on the wire. `EnchiladaCurl` adds that header for every non-GET `json` request even with a null payload; `Client` now uses raw response handling for bodyless writes and decodes JSON itself. `repo action=mirror_sync` sends `POST /repos/{owner}/{repo}/mirror-sync` with no body and no `Content-Type`.
 - Forgejo JSON error responses now surface as errors with Forgejo's `message` unchanged on both the real and injected HTTP transport paths. Previously the real transport returned decoded error documents (`{"message":...}`) as successful tool results, and the injected transport replaced 401/403/404 messages instead of passing Forgejo's message through.
-- HTTP error diagnostic log lines record the status and request metadata without the upstream response message, which can echo response text or credentials. Caller-facing exceptions still carry Forgejo's message unchanged.
+- Diagnostic logs no longer write upstream HTTP error text. Client error lines record the HTTP status and request metadata only; `Forgejo\RedactingLogger` (used by `bin/forgejo-mcp` and shared by the server and stdio transport) redacts registered upstream error messages from protocol log records, including tool-failure summaries and outgoing-response previews. Caller-facing responses keep Forgejo's message unchanged.
 
 ### Changed
 - `tests/tools-list.budget` raised to 27,320 bytes / 6,060 tokens for the new `mirror_sync` action and longer `repo` description.

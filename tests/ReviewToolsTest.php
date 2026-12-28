@@ -111,8 +111,8 @@ class ReviewToolsTest extends TestCase
 
 	public function testCommentPostErrorDocumentCountsAsFailure(): void
 	{
-		// Real transport decodes an error-status JSON body into the error
-		// document instead of throwing; the shape check must flag it.
+		// A 200 response with an unexpected error-document shape must still
+		// count as a failure; the shape check flags it.
 		$tools = $this->makeTools($requests, [
 			['code' => 200, 'body' => '{"id":100,"path":"a.php"}'],
 			['code' => 200, 'body' => '{"message":"json: cannot unmarshal string"}'],

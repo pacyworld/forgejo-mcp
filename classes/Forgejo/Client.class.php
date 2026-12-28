@@ -408,9 +408,12 @@ class Client
 				$result = $this->enchiladaRequest($method, $path, $data, $headers, $timeout);
 			}
 		} catch (ClientException $e) {
+			// Upstream HTTP error messages can echo response text (including
+			// credentials); log only status and request metadata for those.
 			$status = $e->getCode() > 0 ? " (HTTP {$e->getCode()})" : '';
+			$detail = $e->getCode() > 0 ? '' : ": {$e->getMessage()}";
 			$this->log('error', "HTTP {$method} " . self::redactUrl($url)
-				. " failed after " . $this->elapsedMs($started) . "ms{$status}: {$e->getMessage()}");
+				. " failed after " . $this->elapsedMs($started) . "ms{$status}{$detail}");
 			throw $e;
 		}
 
@@ -433,6 +436,10 @@ class Client
 	 */
 	private function enchiladaRequest(string $method, string $path, ?array $data, array $headers, ?int $timeout = null): array
 	{
+		// EnchiladaCurl adds Content-Type: application/json to every
+		// non-GET 'json' request, even with no payload. Bodyless writes use
+		// 'raw' so no Content-Type is sent, then decode JSON below.
+		$bodyless = $data === null && strtoupper($method) !== 'GET';
 		try {
 			$result = $this->http->call(
 				$path,
@@ -440,7 +447,7 @@ class Client
 				$method,
 				$headers,
 				$timeout,
-				'json'
+				$bodyless ? 'raw' : 'json'
 			);
 		} catch (\Exception $e) {
 			throw new ClientException("HTTP error: " . $e->getMessage(), 0);
@@ -461,12 +468,25 @@ class Client
 		}
 
 		if ($httpCode >= 400) {
-			$body = is_array($result) ? (string)json_encode($result) : (is_string($result) ? $result : '');
+			$body = is_string($result)
+				? $result
+				: (is_array($result) ? (string)json_encode($result) : '');
 			throw $this->httpError($httpCode, $body, "{$this->baseUrl}/{$path}");
 		}
 
 		if ($result === false || $result === null) {
 			return [];
+		}
+
+		if ($bodyless) {
+			if (!is_string($result) || $result === '') {
+				return [];
+			}
+			$decoded = json_decode($result, true);
+			if ($decoded === null && json_last_error() !== JSON_ERROR_NONE) {
+				return [];
+			}
+			return is_array($decoded) ? $decoded : [];
 		}
 
 		return is_array($result) ? $result : [];

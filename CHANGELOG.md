@@ -6,7 +6,9 @@
 - `repo` tool: new `mirror_sync` action (#19) starts an on-demand sync of a pull mirror (`POST /repos/{owner}/{repo}/mirror-sync`, no request body). Returns once Forgejo accepts the request; the sync runs in the background and is verified with `tag action=get` or `list_repo_commits`. Needs write (push) permission on the repository (admin is not required). Forgejo's errors pass through unchanged (`Repository is not a mirror`, missing write permission).
 
 ### Fixed
+- Bodyless non-GET requests no longer send `Content-Type: application/json` on the wire. `EnchiladaCurl` adds that header for every non-GET `json` request even with a null payload; `Client` now uses raw response handling for bodyless writes and decodes JSON itself. `repo action=mirror_sync` sends `POST /repos/{owner}/{repo}/mirror-sync` with no body and no `Content-Type`.
 - Forgejo JSON error responses now surface as errors with Forgejo's `message` unchanged on both the real and injected HTTP transport paths. Previously the real transport returned decoded error documents (`{"message":...}`) as successful tool results, and the injected transport replaced 401/403/404 messages instead of passing Forgejo's message through.
+- HTTP error diagnostic log lines record the status and request metadata without the upstream response message, which can echo response text or credentials. Caller-facing exceptions still carry Forgejo's message unchanged.
 
 ### Changed
 - `tests/tools-list.budget` raised to 27,320 bytes / 6,060 tokens for the new `mirror_sync` action and longer `repo` description.

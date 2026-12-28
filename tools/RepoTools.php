@@ -20,11 +20,11 @@ class RepoTools extends ConsolidatedToolBase
 {
 	#[McpTool(
 		name: 'repo',
-		description: 'Manage repositories. Actions and their required parameters: list_mine, create(name; optional organization, description, private, auto_init, default_branch), fork(owner, repo; optional organization, name).',
+		description: 'Manage repositories. Actions and their required parameters: list_mine, create(name; optional organization, description, private, auto_init, default_branch), fork(owner, repo; optional organization, name), mirror_sync(owner, repo; starts a background sync of a pull mirror; success means accepted, check tag action=get or list_repo_commits).',
 		inputSchema: [
 			'type' => 'object',
 			'properties' => [
-				'action' => ['type' => 'string', 'enum' => ['list_mine', 'create', 'fork']],
+				'action' => ['type' => 'string', 'enum' => ['list_mine', 'create', 'fork', 'mirror_sync']],
 				'name' => ['type' => 'string'],
 				'description' => ['type' => 'string'],
 				'owner' => ['type' => 'string'],
@@ -52,6 +52,7 @@ class RepoTools extends ConsolidatedToolBase
 			'list_mine' => ['handler' => [$this, 'list_my_repos'], 'required' => [], 'args' => ['page', 'limit', 'instance', 'user']],
 			'create' => ['handler' => [$this, 'create_repo'], 'required' => ['name'], 'args' => ['name', 'description', 'organization', 'private', 'auto_init', 'default_branch', 'instance', 'user']],
 			'fork' => ['handler' => [$this, 'fork_repo'], 'required' => ['owner', 'repo'], 'args' => ['owner', 'repo', 'organization', 'name', 'instance', 'user']],
+			'mirror_sync' => ['handler' => [$this, 'mirror_sync'], 'required' => ['owner', 'repo'], 'args' => ['owner', 'repo', 'instance', 'user']],
 		]);
 	}
 
@@ -108,5 +109,11 @@ class RepoTools extends ConsolidatedToolBase
 		if ($organization !== null) $data['organization'] = $organization;
 		if ($name !== null) $data['name'] = $name;
 		return $client->post("repos/{$owner}/{$repo}/forks", $data ?: null);
+	}
+
+	public function mirror_sync(string $owner, string $repo, string $instance = '', string $user = ''): array
+	{
+		$client = $this->manager->getClient($instance, $user);
+		return $client->post("repos/{$owner}/{$repo}/mirror-sync");
 	}
 }

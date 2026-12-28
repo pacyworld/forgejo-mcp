@@ -408,8 +408,9 @@ class Client
 				$result = $this->enchiladaRequest($method, $path, $data, $headers, $timeout);
 			}
 		} catch (ClientException $e) {
+			$status = $e->getCode() > 0 ? " (HTTP {$e->getCode()})" : '';
 			$this->log('error', "HTTP {$method} " . self::redactUrl($url)
-				. " failed after " . $this->elapsedMs($started) . "ms: {$e->getMessage()}");
+				. " failed after " . $this->elapsedMs($started) . "ms{$status}: {$e->getMessage()}");
 			throw $e;
 		}
 
@@ -459,10 +460,12 @@ class Client
 			throw $this->transportError("{$this->baseUrl}/{$path}");
 		}
 
+		if ($httpCode >= 400) {
+			$body = is_array($result) ? (string)json_encode($result) : (is_string($result) ? $result : '');
+			throw $this->httpError($httpCode, $body, "{$this->baseUrl}/{$path}");
+		}
+
 		if ($result === false || $result === null) {
-			if ($httpCode >= 400) {
-				throw new ClientException("API error ({$httpCode}) for {$this->baseUrl}/{$path}", $httpCode);
-			}
 			return [];
 		}
 
@@ -490,32 +493,8 @@ class Client
 			throw new ClientException("Transport error for {$url}: no HTTP response received", 0);
 		}
 
-		if ($httpCode === 401) {
-			throw new ClientException("Authentication failed (401) for {$url}. Check access token.", 401);
-		}
-
-		if ($httpCode === 403) {
-			throw new ClientException("Access denied (403) for {$url}. Insufficient token permissions.", 403);
-		}
-
-		if ($httpCode === 404) {
-			throw new ClientException("Not found (404) for {$url}.", 404);
-		}
-
-		if ($httpCode === 409) {
-			throw new ClientException("Conflict (409) for {$url}: {$responseBody}", 409);
-		}
-
-		if ($httpCode === 422) {
-			throw new ClientException("Validation error (422) for {$url}: {$responseBody}", 422);
-		}
-
-		if ($httpCode >= 500) {
-			throw new ClientException("Server error ({$httpCode}) for {$url}: {$responseBody}", $httpCode);
-		}
-
 		if ($httpCode >= 400) {
-			throw new ClientException("Client error ({$httpCode}) for {$url}: {$responseBody}", $httpCode);
+			throw $this->httpError($httpCode, $responseBody, $url);
 		}
 
 		if (empty($responseBody)) {
@@ -531,6 +510,42 @@ class Client
 		}
 
 		return $decoded ?? [];
+	}
+
+	/**
+	 * Build an exception for an HTTP error response.
+	 *
+	 * Forgejo reports failures as a JSON object with a human-readable
+	 * `message`; use that message unchanged so callers see the upstream
+	 * error as-is. Non-JSON bodies fall back to a status-specific message.
+	 */
+	private function httpError(int $httpCode, string $responseBody, string $url): ClientException
+	{
+		$decoded = json_decode($responseBody, true);
+		if (is_array($decoded) && isset($decoded['message']) && is_string($decoded['message']) && $decoded['message'] !== '') {
+			return new ClientException($decoded['message'], $httpCode);
+		}
+
+		if ($httpCode === 401) {
+			return new ClientException("Authentication failed (401) for {$url}. Check access token.", 401);
+		}
+		if ($httpCode === 403) {
+			return new ClientException("Access denied (403) for {$url}. Insufficient token permissions.", 403);
+		}
+		if ($httpCode === 404) {
+			return new ClientException("Not found (404) for {$url}.", 404);
+		}
+		if ($httpCode === 409) {
+			return new ClientException("Conflict (409) for {$url}: {$responseBody}", 409);
+		}
+		if ($httpCode === 422) {
+			return new ClientException("Validation error (422) for {$url}: {$responseBody}", 422);
+		}
+		if ($httpCode >= 500) {
+			return new ClientException("Server error ({$httpCode}) for {$url}: {$responseBody}", $httpCode);
+		}
+		$detail = $responseBody !== '' ? ": {$responseBody}" : '';
+		return new ClientException("Client error ({$httpCode}) for {$url}{$detail}", $httpCode);
 	}
 
 	/**

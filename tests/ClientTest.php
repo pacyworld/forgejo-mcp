@@ -88,6 +88,77 @@ class ClientTest extends TestCase
 		$client->get('admin/users');
 	}
 
+	public function testForgejoJsonErrorMessageIsUsedVerbatim(): void
+	{
+		$client = $this->makeClient(fn() => [
+			'code' => 403,
+			'body' => '{"message":"user should have a permission to write to a repo","url":"https://example.com/api/swagger"}',
+		]);
+
+		try {
+			$client->post('repos/o/r/mirror-sync');
+			$this->fail('expected ClientException');
+		} catch (ClientException $e) {
+			$this->assertSame(403, $e->getCode());
+			$this->assertSame('user should have a permission to write to a repo', $e->getMessage());
+		}
+	}
+
+	public function testRealTransportRaisesJsonErrorDocumentAsException(): void
+	{
+		foreach ([
+			[400, 'Repository is not a mirror'],
+			[403, 'user should have a permission to write to a repo'],
+		] as [$code, $message]) {
+			$client = $this->makeRealTransportClient($code, ['message' => $message, 'url' => 'https://example.com/api/swagger']);
+
+			try {
+				$client->post('repos/o/r/mirror-sync');
+				$this->fail('expected ClientException');
+			} catch (ClientException $e) {
+				$this->assertSame($code, $e->getCode());
+				$this->assertSame($message, $e->getMessage());
+			}
+		}
+	}
+
+	/**
+	 * Build a Client whose real-transport path gets a canned decoded body
+	 * and HTTP status, bypassing the injected test HTTP handler.
+	 */
+	private function makeRealTransportClient(int $code, mixed $decoded): Client
+	{
+		$http = new class($code, $decoded) extends \Enchilada\Tortilla\HttpClient {
+			public function __construct(private int $code, private mixed $decoded)
+			{
+			}
+
+			public function call(string $method, $data = null, $httpVerb = 'GET', array $extraHeaders = [], ?int $timeout = null, string $format = 'json', ?callable $writeCallback = null)
+			{
+				return $this->decoded;
+			}
+
+			public function getHttpCode(): int
+			{
+				return $this->code;
+			}
+
+			public function getLastCurlErrno(): int
+			{
+				return 0;
+			}
+
+			public function getLastCurlError(): string
+			{
+				return '';
+			}
+		};
+
+		$client = new Client('https://example.com', 'test-token');
+		(new \ReflectionProperty(Client::class, 'http'))->setValue($client, $http);
+		return $client;
+	}
+
 	public function testNotFoundThrows(): void
 	{
 		$client = $this->makeClient(fn() => ['code' => 404, 'body' => 'Not Found']);

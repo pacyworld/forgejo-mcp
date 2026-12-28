@@ -102,7 +102,7 @@ Since v2.0.0 most resource families are **one tool per family**, selected by an 
 |------|---------|
 | `attachment` (`target`: `issue`/`comment`/`release`) | `list` `get` `download` `create` `edit` `delete` |
 | `branch` | `list` `create` `delete` |
-| `repo` | `list_mine` `create` `fork` |
+| `repo` | `list_mine` `create` `fork` `mirror_sync` |
 | `file` | `create` `update` `delete` `list_contents` `tree` |
 | `issue` | `update` `state_change` |
 | `issue_comment` | `list` `get` `create` `edit` `delete` |
@@ -121,6 +121,8 @@ Since v2.0.0 most resource families are **one tool per family**, selected by an 
 | `action_secret` | `list_repo` `set_repo` `delete_repo` `list_org` `set_org` `delete_org` |
 
 Calling a v1.x tool name returns an error naming the replacement tool and action. Full mapping: [docs/TOOLS.md](docs/TOOLS.md).
+
+`repo action=mirror_sync` starts an on-demand sync of a pull mirror and returns once Forgejo accepts it; the sync runs in the background (check `tag action=get` or `list_repo_commits`). It needs write (push) permission on the repository, not admin.
 
 ## Resources
 
